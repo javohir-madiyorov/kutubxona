@@ -1,48 +1,57 @@
-"""Kutubxona hisobi: kitob qo'shish, ro'yxat, qidirish, berish."""  # [2-commit] "qidirish" so'zi qo'shildi
-
-kitoblar = []
-
-
-def qosh(nomi, muallif, yil):
-    """Ro'yxatga yangi kitob qo'shish."""
-    kitoblar.append({"nomi": nomi, "muallif": muallif,
-                     "yil": yil, "holat": "javonda"})
+import json
+from pathlib import Path
+from kitob import Kitob
 
 
-def royxat():
-    """Barcha kitoblarni jadval ko'rinishida chiqarish."""
-    print(f"{'No':<3}{'Nomi':<20}{'Muallif':<17}{'Yil':<6}Holat")
-    for i, k in enumerate(kitoblar, start=1):
-        print(f"{i:<3}{k['nomi']:<20}{k['muallif']:<17}"
-              f"{k['yil']:<6}{k['holat']}")
+class Kutubxona:
+    """Kitoblar to'plamini boshqaruvchi va JSON bilan ishlovchi klass."""
 
+    def __init__(self, fayl_yoli: str | Path = "kutubxona.json"):
+        self.fayl_yoli = Path(fayl_yoli)
+        self.kitoblar: list[Kitob] = []
 
-# [2-commit] Yangi qidir() funksiyasi va undan oldingi bo'sh qatorlar qo'shildi
-def qidir(soz):
-    """Nomi yoki muallifida soz uchragan kitoblar."""
-    soz = soz.lower()
-    return [k for k in kitoblar
-            if soz in k["nomi"].lower()
-            or soz in k["muallif"].lower()]
+    def qosh(self, kitob: Kitob) -> None:
+        """Ro'yxatga yangi Kitob obyektini qo'shadi."""
+        self.kitoblar.append(kitob)
 
+    def ber(self, nomi: str) -> bool:
+        """Nomi bo'yicha topilgan mavjud kitobni o'quvchiga beradi."""
+        for k in self.kitoblar:
+            if k.nomi.lower() == nomi.lower() and k.berish():
+                return True
+        return False
 
-def ber(nomi):
-    """Kitob javonda bo'lsa, holatini 'berilgan' ga o'zgartirish."""
-    for k in kitoblar:
-        if k["nomi"] == nomi and k["holat"] == "javonda":
-            k["holat"] = "berilgan"
-            return True
-    return False
+    def qidir(self, soz: str) -> list[Kitob]:
+        """Nomi yoki muallifida qidirilayotgan so'z bor kitoblarni qaytaradi."""
+        soz = soz.lower()
+        return [
+            k for k in self.kitoblar
+            if soz in k.nomi.lower() or soz in k.muallif.lower()
+        ]
 
+    def statistika(self) -> dict:
+        """Jami, javondagi va berilgan kitoblar sonini hisoblaydi."""
+        jami = len(self.kitoblar)
+        berilgan = sum(1 for k in self.kitoblar if k.holat == "berilgan")
+        return {
+            "jami": jami,
+            "javonda": jami - berilgan,
+            "berilgan": berilgan,
+        }
 
-if __name__ == "__main__":
-    qosh("O'tkan kunlar", "Abdulla Qodiriy", 1926)
-    qosh("Mehrobdan chayon", "Abdulla Qodiriy", 1929)
-    qosh("Kecha va kunduz", "Cho'lpon", 1936)
-    qosh("Ikki eshik orasi", "O'tkir Hoshimov", 1986)
-    print("Berildi:", ber("Kecha va kunduz"))
-    print("Yana berildi:", ber("Kecha va kunduz"))
-    royxat()
-    # [2-commit] Qidiruv funksiyasini sinovdan o'tkazish qatorlari qo'shildi
-    topildi = [k["nomi"] for k in qidir("qodiriy")]
-    print("Qidiruv 'qodiriy':", topildi)
+    def saqlash(self) -> None:
+        """Kitoblar ro'yxatini JSON faylga saqlaydi."""
+        data = [k.lugatga() for k in self.kitoblar]
+        self.fayl_yoli.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    def yuklash(self) -> list[Kitob]:
+        """JSON fayldan kitoblarni o'qib, Kitob obyektlarini tiklaydi."""
+        if not self.fayl_yoli.exists():
+            self.kitoblar = []
+            return self.kitoblar
+        data = json.loads(self.fayl_yoli.read_text(encoding="utf-8"))
+        self.kitoblar = [Kitob(**item) for item in data]
+        return self.kitoblar
